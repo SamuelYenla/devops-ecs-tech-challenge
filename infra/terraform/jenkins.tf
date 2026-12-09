@@ -163,3 +163,30 @@ resource "aws_instance" "jenkins" {
     Name = "JenkinsServer"
   }
 }
+
+resource "aws_iam_role_policy" "jenkins_cloudwatch_metrics" {
+  name = "devops-challenge-jenkins-cloudwatch-metrics"
+  role = aws_iam_role.jenkins.id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect = "Allow"
+      Action = [
+        "cloudwatch:ListMetrics",
+        "cloudwatch:GetMetricData",
+        "cloudwatch:GetMetricStatistics"
+      ]
+      Resource = "*"
+    }]
+  })
+}
+
+resource "aws_vpc_security_group_ingress_rule" "jenkins_grafana" {
+  security_group_id = aws_security_group.jenkins.id
+  description       = "Grafana UI from admin IP"
+  cidr_ipv4         = var.jenkins_admin_cidr
+  from_port         = 3000
+  ip_protocol       = "tcp"
+  to_port           = 3000
+}

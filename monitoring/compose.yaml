@@ -1,0 +1,48 @@
+name: devops-monitoring
+
+services:
+  yace:
+    image: quay.io/prometheuscommunity/yet-another-cloudwatch-exporter:v0.69.0
+    network_mode: host
+    restart: unless-stopped
+    command:
+      - --config.file=/tmp/yace.yml
+      - --listen-address=0.0.0.0:5000
+      - --scraping-interval=60
+      - --labels-snake-case=true
+    volumes:
+      - ./yace.yml:/tmp/yace.yml:ro
+
+  prometheus:
+    image: prom/prometheus:v3.16.0
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=7d
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    networks:
+      - monitoring
+
+  grafana:
+    image: grafana/grafana-enterprise:13.3.1
+    restart: unless-stopped
+    environment:
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    ports:
+      - "3000:3000"
+    volumes:
+      - grafana_data:/var/lib/grafana
+    networks:
+      - monitoring
+
+networks:
+  monitoring:
+
+volumes:
+  prometheus_data:
+  grafana_data:

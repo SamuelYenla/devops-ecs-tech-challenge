@@ -1,0 +1,45 @@
+apiVersion: v1alpha1
+static:
+  - name: ecs-frontend
+    namespace: AWS/ECS
+    regions:
+      - us-east-1
+    dimensions:
+      - name: ClusterName
+        value: devops-challenge-cluster
+      - name: ServiceName
+        value: devops-challenge-frontend
+    delay: 120
+    metrics:
+      - name: CPUUtilization
+        statistics:
+          - Average
+        period: 60
+        length: 300
+      - name: MemoryUtilization
+        statistics:
+          - Average
+        period: 60
+        length: 300
+
+  - name: ecs-backend
+    namespace: AWS/ECS
+    regions:
+      - us-east-1
+    dimensions:
+      - name: ClusterName
+        value: devops-challenge-cluster
+      - name: ServiceName
+        value: devops-challenge-backend
+    delay: 120
+    metrics:
+      - name: CPUUtilization
+        statistics:
+          - Average
+        period: 60
+        length: 300
+      - name: MemoryUtilization
+        statistics:
+          - Average
+        period: 60
+        length: 300
