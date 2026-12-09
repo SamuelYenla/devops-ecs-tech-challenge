@@ -20,7 +20,7 @@ Jenkins and Grafana passwords, GitHub tokens, AWS keys, Terraform state, and `.t
 - Jenkins runs on an Amazon Linux EC2 instance. Its instance role allows it to push the two application images to ECR, update the ECS services, read ECS CloudWatch metrics, and use Systems Manager.
 - YACE reads ECS CPU and memory metrics from CloudWatch using the EC2 instance role. Prometheus scrapes YACE; Grafana queries Prometheus. The monitoring Compose stack runs on the Jenkins host.
 
-See [`docs/deployment-guide.md`](docs/deployment-guide.md), [`docs/troubleshooting.md`](docs/troubleshooting.md), and [`docs/evidence-checklist.md`](docs/evidence-checklist.md) for the detailed workflow and evidence notes.
+See the [step-by-step project handover runbook](docs/project-handover.md), [`docs/deployment-guide.md`](docs/deployment-guide.md), [`docs/troubleshooting.md`](docs/troubleshooting.md), and [`docs/evidence-checklist.md`](docs/evidence-checklist.md) for execution steps and evidence notes.
 
 ## Repository layout
 
