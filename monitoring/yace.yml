@@ -9,18 +9,19 @@ static:
         value: devops-challenge-cluster
       - name: ServiceName
         value: devops-challenge-frontend
-    delay: 120
     metrics:
       - name: CPUUtilization
         statistics:
           - Average
         period: 60
         length: 300
+        delay: 120
       - name: MemoryUtilization
         statistics:
           - Average
         period: 60
         length: 300
+        delay: 120
 
   - name: ecs-backend
     namespace: AWS/ECS
@@ -31,15 +32,16 @@ static:
         value: devops-challenge-cluster
       - name: ServiceName
         value: devops-challenge-backend
-    delay: 120
     metrics:
       - name: CPUUtilization
         statistics:
           - Average
         period: 60
         length: 300
+        delay: 120
       - name: MemoryUtilization
         statistics:
           - Average
         period: 60
         length: 300
+        delay: 120

@@ -10,6 +10,7 @@ services:
       - --listen-address=0.0.0.0:5000
       - --scraping-interval=60
       - --labels-snake-case=true
+      - --disable-account-alias-lookup
     volumes:
       - ./yace.yml:/tmp/yace.yml:ro
 
