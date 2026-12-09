@@ -6,6 +6,10 @@ pipeline {
         skipDefaultCheckout(true)
     }
 
+    triggers {
+        pollSCM('H/5 * * * *')
+    }
+
     environment {
         AWS_REGION          = 'us-east-1'
         ECS_CLUSTER         = 'devops-challenge-cluster'
