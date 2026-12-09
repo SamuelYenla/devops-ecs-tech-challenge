@@ -1,0 +1,70 @@
+# Deployment guide
+
+This guide describes the deployed DevOps challenge workflow. Review the live AWS state before repeating a deployment because public IPs and resource status can change.
+
+## Current implementation
+
+- Terraform in `infra/terraform/` defines the VPC, public/private subnet tiers, ALB, ECR, ECS/Fargate services, RDS PostgreSQL, CloudFront, ECS CPU scaling, and the Jenkins EC2 host.
+- Jenkins polls the GitHub `main` branch every five minutes. Its pipeline checks out the repo, builds and pushes frontend/backend images, forces new ECS deployments, and waits for service stability.
+- Jenkins uses its EC2 instance profile for AWS operations. Its instance role grants ECR image push, ECS service update/describe, CloudWatch metrics read, and Systems Manager access.
+- Monitoring runs on the Jenkins host using Docker Compose: YACE reads AWS/ECS metrics, Prometheus scrapes YACE and retains seven days of data, and Grafana serves the dashboard.
+- The current frontend endpoint is CloudFront: `https://d1nb0trgstfax0.cloudfront.net`. Jenkins is currently `http://100.52.182.142:8080` and Grafana `http://100.52.182.142:3000`; verify the Jenkins EC2 public IP before sharing because it can change after a stop/start.
+
+## Requirements and sensitive data
+
+Use AWS CLI, Terraform (see `versions.tf`), Docker, and Git. Use an AWS identity scoped for the declared resources. Keep credentials, `terraform.tfstate`, state backups, and `*.tfvars` files out of Git. `jenkins_admin_cidr` must be the administrator's current public IPv4 address with `/32`; update it if that address changes, then plan and apply the Terraform change.
+
+## Provision or update AWS
+
+```bash
+cd infra/terraform
+aws sts get-caller-identity
+terraform init
+terraform fmt -check
+terraform validate
+terraform plan
+```
+
+Review resource changes and costs before applying. The configuration includes NAT Gateway, ALB, Fargate, RDS, CloudFront, ECR storage, and EC2 resources, which can incur charges.
+
+```bash
+terraform apply
+```
+
+For a first deployment, verify ECR images are available, then use the Jenkins job to build/push images and deploy the ECS services. Verify ECS task health, ALB target health, CloudFront response, and frontend API calls after the build completes.
+
+## Configure Jenkins
+
+Connect to the EC2 instance through Session Manager. Complete Jenkins first-run setup and create an administrator account. Add a GitHub read-only token in Jenkins Credentials (never in source). Configure the `devops-ecs-deploy` Pipeline job from SCM using this GitHub repository, branch `main`, and script path `Jenkinsfile`. The Jenkinsfile polls every five minutes; use **Build Now** for an immediate run.
+
+The pipeline uses these fixed AWS names from `Jenkinsfile`:
+
+- Region: `us-east-1`
+- ECS cluster: `devops-challenge-cluster`
+- ECS services and ECR repositories: `devops-challenge-frontend`, `devops-challenge-backend`
+
+## Run monitoring
+
+After Jenkins has checked out the repository, start or update the stack:
+
+```bash
+sudo -u jenkins docker compose \
+  -f /var/lib/jenkins/workspace/devops-ecs-deploy/monitoring/compose.yaml up -d
+```
+
+Check `ps` and YACE logs. If only a bind-mounted configuration file changed and the service did not restart, recreate the affected service with `up -d --force-recreate yace`.
+
+Grafana is at port 3000. Add the Prometheus data source `http://prometheus:9090`, then import the committed dashboard JSON if needed. Preserve the Grafana Docker volume for continuity; keep an exported dashboard JSON in Git as the reproducible source.
+
+## Verify and document
+
+- Jenkins build: all stages completed successfully, including ECS stability wait.
+- ECS: both services have healthy running tasks.
+- Frontend: CloudFront HTTPS URL loads and backend API call succeeds.
+- Monitoring: Prometheus data source test succeeds; both ECS services have CPU and memory series in Grafana.
+- Save screenshots under `docs/screenshots/` and update `evidence-checklist.md` with only observed evidence.
+- See `troubleshooting.md` for observed errors and fixes.
+
+## Cleanup
+
+Review `terraform plan -destroy` and all billable resources before cleanup. Do not destroy until required testing, evidence, documentation, and data backup are finished. Run destroy only with explicit project-owner authorization. Verify resource removal afterward; Docker volumes on the Jenkins host may remain separately.

@@ -1,59 +1,141 @@
-# Overview
-This repository contains a React frontend, and an Express backend that the frontend connects to.
+# DevOps ECS Tech Challenge
 
-# Objective
-Deploy the frontend and backend to somewhere publicly accessible over the internet. The AWS Free Tier should be more than sufficient to run this project, but you may use any platform and tooling you'd like for your solution.
+This repository deploys a React frontend and Express backend to AWS ECS on Fargate. Terraform defines the AWS infrastructure, Jenkins builds and deploys container images, and Prometheus plus Grafana display ECS service metrics collected from CloudWatch.
 
-Fork this repo as a base. You may change any code in this repository to suit the infrastructure you build in this code challenge.
+## Project links
 
-# Submission
-1. A github repo that has been forked from this repo with all your code.
-2. Modify this README file with instructions for:
-* Any tools needed to deploy your infrastructure
-* All the steps needed to repeat your deployment process
-* URLs to the your deployed frontend.
+- **GitHub repository:** [SamuelYenla/devops-ecs-tech-challenge](https://github.com/SamuelYenla/devops-ecs-tech-challenge)
+- **Frontend:** [https://d1nb0trgstfax0.cloudfront.net](https://d1nb0trgstfax0.cloudfront.net)
+- **Jenkins:** [http://100.52.182.142:8080](http://100.52.182.142:8080) — access is restricted to the administrator CIDR in the Jenkins security group. The EC2 public IP can change if the instance is stopped and started; confirm the current IP in EC2 before sharing this link.
+- **Grafana:** [http://100.52.182.142:3000](http://100.52.182.142:3000) — access is restricted to the administrator CIDR.
 
-# Evaluation
-You will be evaluated on the ease to replicate your infrastructure. This is a combination of quality of the instructions, as well as any scripts to automate the overall setup process.
+Jenkins and Grafana passwords, GitHub tokens, AWS keys, Terraform state, and `.tfvars` files are not stored in this repository. Provide any evaluator credentials only through the designated private submission channel. Never commit them to GitHub.
 
-# Setup your environment
-Install nodejs. Binaries and installers can be found on nodejs.org.
-https://nodejs.org/en/download/
+## Architecture
 
-For macOS or Linux, Nodejs can usually be found in your preferred package manager.
-https://nodejs.org/en/download/package-manager/
+- CloudFront serves the public HTTPS frontend and forwards requests to an Application Load Balancer.
+- The ALB routes `/api/*` requests to the backend target group and other requests to the frontend target group.
+- Frontend and backend run as separate ECS Fargate services in private subnets. Images are stored in separate ECR repositories.
+- RDS PostgreSQL is provisioned in private database subnets.
+- Jenkins runs on an Amazon Linux EC2 instance. Its instance role allows it to push the two application images to ECR, update the ECS services, read ECS CloudWatch metrics, and use Systems Manager.
+- YACE reads ECS CPU and memory metrics from CloudWatch using the EC2 instance role. Prometheus scrapes YACE; Grafana queries Prometheus. The monitoring Compose stack runs on the Jenkins host.
 
-Depending on the Linux distribution, the Node Package Manager `npm` may need to be installed separately.
+See [`docs/deployment-guide.md`](docs/deployment-guide.md), [`docs/troubleshooting.md`](docs/troubleshooting.md), and [`docs/evidence-checklist.md`](docs/evidence-checklist.md) for the detailed workflow and evidence notes.
 
-# Running the project
-The backend and the frontend will need to run on separate processes. The backend should be started first.
+## Repository layout
+
+```text
+backend/                          Express backend and Dockerfile
+frontend/                         React frontend and Dockerfile
+infra/terraform/                  AWS networking, ECS, ECR, RDS, ALB, CloudFront, Jenkins
+monitoring/                       YACE, Prometheus, and Docker Compose configuration
+monitoring/grafana/               Exported CPU/memory dashboard JSON
+docs/                             Deployment, troubleshooting, and evidence documentation
+Jenkinsfile                       Jenkins checkout, build, push, and ECS deployment pipeline
 ```
+
+## Prerequisites
+
+- AWS CLI configured for the AWS account that owns the deployment, in `us-east-1`
+- Terraform compatible with the constraint in `infra/terraform/versions.tf`
+- Git and Docker (including Buildx for local multi-architecture image builds)
+- Node.js and npm only if running the application locally
+- An AWS identity with permissions to manage the resources declared in Terraform
+
+Do not use root AWS access keys. Do not put access keys, database passwords, GitHub tokens, or Jenkins passwords in the repository.
+
+## Provision the infrastructure
+
+1. Clone the repository and configure the AWS CLI for the intended account. Confirm the identity before applying changes:
+
+   ```bash
+   aws sts get-caller-identity
+   aws configure set region us-east-1
+   ```
+
+2. In `infra/terraform/`, create a local `terraform.tfvars` file containing your current public IPv4 address in CIDR `/32` format. This restricts the Jenkins and Grafana web ports to your address. The file is ignored by Git.
+
+   ```hcl
+   jenkins_admin_cidr = "YOUR_PUBLIC_IPV4/32"
+   ```
+
+3. Initialize Terraform, validate the configuration, and inspect the plan:
+
+   ```bash
+   cd infra/terraform
+   terraform init
+   terraform fmt -check
+   terraform validate
+   terraform plan
+   ```
+
+4. Review the plan and the AWS costs before applying. This design includes potentially billable resources such as NAT Gateway, ALB, Fargate tasks, RDS, CloudFront, and the Jenkins EC2 instance. Apply only when you intend to create or update them:
+
+   ```bash
+   terraform apply
+   ```
+
+   Keep `terraform.tfstate` and its backups private and backed up while the resources exist. Never commit state files.
+
+## Configure Jenkins and deploy the application
+
+1. Connect to the Jenkins EC2 instance through AWS Systems Manager Session Manager. On a first-time Jenkins installation, retrieve the one-time unlock password from `/var/lib/jenkins/secrets/initialAdminPassword`, finish the setup wizard, and create an administrator account. Do not publish the unlock password or account password.
+2. Add a GitHub read-only token to Jenkins Credentials. Configure the pipeline job to use this repository, the `main` branch, and `Jenkinsfile` as its pipeline script path. The job is configured to poll SCM every five minutes.
+3. Run **Build Now** for the first deployment. The pipeline checks out the repository, builds frontend and backend images, pushes `latest` and `build-N` tags to ECR, updates both ECS services, and waits until they are stable.
+4. Confirm the build stages succeed and check the ECS service/task health in AWS. The public application URL is the CloudFront link in Project links above.
+
+The frontend image is built with `REACT_APP_API_URL=/api/`, so browser API requests use the CloudFront/ALB routing path. Jenkins uses its EC2 instance role for AWS access; do not add long-lived AWS keys to Jenkins jobs.
+
+## Start monitoring
+
+The Compose file and monitoring configuration are in `monitoring/`. On the Jenkins EC2 host, after Jenkins has checked out the repository, run:
+
+```bash
+sudo -u jenkins docker compose \
+  -f /var/lib/jenkins/workspace/devops-ecs-deploy/monitoring/compose.yaml \
+  up -d
+```
+
+Check the stack and exporter logs with:
+
+```bash
+sudo -u jenkins docker compose \
+  -f /var/lib/jenkins/workspace/devops-ecs-deploy/monitoring/compose.yaml ps
+
+sudo -u jenkins docker compose \
+  -f /var/lib/jenkins/workspace/devops-ecs-deploy/monitoring/compose.yaml logs --tail=30 yace
+```
+
+The EC2 host uses Docker Compose plugin v5.6.0. Grafana listens on port 3000 and its security-group rule permits only the configured administrator CIDR. On first login, replace the Grafana default `admin` / `admin` password with a strong private password. In Grafana, add a Prometheus data source with URL `http://prometheus:9090`, then import `monitoring/grafana/ecs-cpu-memory-dashboard.json` if the dashboard is not already present.
+
+The dashboard shows service-level ECS CPU and memory utilization for `devops-challenge-frontend` and `devops-challenge-backend`. The dashboard JSON is checked into Git, while Grafana's live settings and dashboard state are stored in the host's Docker volume. Export and commit future dashboard changes to keep the repository copy current.
+
+The YACE exporter uses the EC2 instance role and binds to port 5000 on the host; do not add a public inbound security-group rule for that port. Prometheus retains seven days of metrics. Grafana image export requires an image-renderer plugin; use a genuine OS screenshot for project evidence if the plugin is unavailable.
+
+## Local application development
+
+Start the backend first:
+
+```bash
 cd backend
 npm ci
 npm start
 ```
-The backend should response to a GET request on `localhost:8080`.
 
-With the backend started, the frontend can be started.
-```
+Then start the frontend in another terminal:
+
+```bash
 cd frontend
 npm ci
 npm start
 ```
-The frontend can be accessed at `localhost:3000`. If the frontend successfully connects to the backend, a message saying "SUCCESS" followed by a guid should be displayed on the screen.  If the connection failed, an error message will be displayed on the screen.
 
-# Configuration
-The frontend has a configuration file at `frontend/src/config.js` that defines the URL to call the backend. This URL is used on `frontend/src/App.js#12`, where the front end will make the GET call during the initial load of the page.
+The backend listens on port 8080 and the frontend on port 3000. Local development uses the values in `frontend/src/config.js` and `backend/config.js`; the production frontend image is built with `/api/` as its API path.
 
-The backend has a configuration file at `backend/config.js` that defines the host that the frontend will be calling from. This URL is used in the `Access-Control-Allow-Origin` CORS header, read in `backend/index.js#14`
+## Submission checklist
 
-# Optional Extras
-The core requirement for this challenge is to get the provided application up and running for consumption over the public internet. That being said, there are some opportunities in this code challenge to demonstrate your skill sets that are above and beyond the core requirement.
-
-A few examples of extras for this coding challenge:
-1. Dockerizing the application
-2. Scripts to set up the infrastructure
-3. Providing a pipeline for the application deployment
-4. Running the application in a serverless environment
-
-This is not an exhaustive list of extra features that could be added to this code challenge. At the end of the day, this section is for you to demonstrate any skills you want to show that’s not captured in the core requirement.
+- Repository: [https://github.com/SamuelYenla/devops-ecs-tech-challenge](https://github.com/SamuelYenla/devops-ecs-tech-challenge)
+- Jenkins URL: use the current EC2 public IP and port 8080; the current IP listed above may change.
+- Jenkins credentials: share only through the secure submission channel required by the evaluator. Do not put them in this README, screenshots, Git commits, or public issue trackers.
+- Deployed frontend URL: [https://d1nb0trgstfax0.cloudfront.net](https://d1nb0trgstfax0.cloudfront.net)
+- Evidence screenshots: save genuine captures under `docs/screenshots/` and follow `docs/evidence-checklist.md`. Redact passwords, tokens, session cookies, and unrelated account information.
