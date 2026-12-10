@@ -163,24 +163,32 @@ Keep local Terraform state and backups secure while resources exist. They contai
 
 If Jenkins works locally on EC2 but times out from your computer, check that `jenkins_admin_cidr` still matches your current public IP and that the EC2 public IP has not changed. Update the variable, review `terraform plan`, and apply the security-group change if needed.
 
-## 9. Create the Jenkins pipeline job
+## 9. Configure the GitOps CI and deployment jobs
 
-Create a **Pipeline** job named `devops-ecs-deploy` and configure **Pipeline script from SCM**:
+Image creation and deployment are separate. The build job publishes images with a commit-specific tag. A reviewed change to `deploy/ecs-images.json` is the desired-state change that tells ECS which release to run.
 
-- SCM: Git
-- Repository URL: `https://github.com/SamuelYenla/devops-ecs-tech-challenge.git`
-- Branch: `*/main`
-- Credentials: the GitHub read-only credential created above
-- Script path: `Jenkinsfile`
+Create two **Pipeline** jobs using **Pipeline script from SCM**. For both jobs use the Git repository above, branch `*/main`, the GitHub read-only credential, and SCM polling (each Jenkinsfile polls every five minutes):
 
-Save, then click **Build Now** for the first run. The Jenkinsfile polls SCM every five minutes after that. The pipeline stages are:
+| Job | Script path | Purpose |
+| --- | --- | --- |
+| `devops-ecs-build` | `Jenkinsfile.build` | Build and push frontend/backend images as `git-<full-commit-sha>` to ECR. |
+| `devops-ecs-deploy` | `Jenkinsfile` | When `deploy/ecs-images.json` changes, register ECS task-definition revisions from those image tags, update both services, and wait until stable. |
 
-1. Checkout source from GitHub.
-2. Build frontend and backend Docker images.
-3. Log in to ECR using the EC2 instance role and push both `latest` and `build-N` tags.
-4. Force new deployments for both ECS services and wait for them to become stable.
+For the first run, click **Build Now** on `devops-ecs-build` and record its full Git SHA from the console. From a local checkout at the repository root, prepare the release manifest:
 
-The pipeline uses `us-east-1`, cluster `devops-challenge-cluster`, and services/repositories `devops-challenge-frontend` and `devops-challenge-backend`. Review the Jenkins build page and console output; do not treat a started build as successful until all stages are green.
+```bash
+./scripts/promote-release.sh FULL_40_CHARACTER_COMMIT_SHA
+git diff -- deploy/ecs-images.json
+git add deploy/ecs-images.json
+git commit -m "Promote ECS images for FULL_40_CHARACTER_COMMIT_SHA"
+git push
+```
+
+For a team workflow, create a branch and merge the manifest change through a reviewed pull request. Promote only a SHA that the CI job has built. A change to the manifest triggers the deploy job; a manual **Build Now** with no manifest change does not deploy.
+
+`deploy/ecs-images.json` starts with `latest` only to match the original Terraform bootstrap task definitions. CI creates that bootstrap tag once when it is missing; immutable ECR repositories reject later tag replacement. The first release promotion replaces the manifest value with a commit-specific tag. Terraform's ECS services ignore subsequent task-definition changes so a later Terraform apply does not roll back a GitOps release. Review and apply the Terraform IAM policy update before the deploy job registers task definitions.
+
+The Jenkins GitHub credential remains read-only; an operator reviews and commits desired-state changes. See [`gitops.md`](gitops.md) for the complete workflow and rollback procedure.
 
 ## 10. Install Docker Compose on the Jenkins host
 
@@ -247,7 +255,7 @@ Grafana's **Export as image** requires an image-renderer plugin. For documentati
 
 ### Jenkins and ECS
 
-Confirm the latest pipeline build succeeded, including its final **Deploy to ECS** stage. Then inspect service counts and deployment state:
+Confirm the image build job succeeded and the GitOps deploy job reconciled the current `deploy/ecs-images.json` revision, including its ECS stability wait. Then inspect service counts and deployment state:
 
 ```bash
 aws ecs describe-services \
@@ -286,7 +294,7 @@ Terraform provisions a private, encrypted, Multi-AZ PostgreSQL instance and a da
 
 ## 13. Update and operate the deployment
 
-Commit and push changes to `main`. Jenkins polls every five minutes; click **Build Now** for immediate deployment. Inspect the successful build, ECR tags, and ECS service health after every change. If a monitoring YAML file changes, wait for Jenkins checkout and recreate the affected Compose service as required.
+Push application changes to `main`; Jenkins polls every five minutes and the build job publishes commit-tagged images. Promote a release by updating `deploy/ecs-images.json` with `scripts/promote-release.sh`, reviewing/merging that manifest change, and checking the GitOps deploy job. A code push alone does not deploy. If a monitoring YAML file changes, wait for Jenkins checkout and recreate the affected Compose service as required.
 
 Update the Grafana dashboard through the UI, export its code/JSON, and commit the JSON under `monitoring/grafana/`. Do not commit Grafana passwords or local Docker volumes.
 
@@ -296,6 +304,8 @@ Use the checklist in `docs/evidence-checklist.md`. Existing evidence includes:
 
 - [`jenkins-pipeline-success.png`](screenshots/jenkins-pipeline-success.png)
 - [`grafana-dashboard.png`](screenshots/grafana-dashboard.png)
+
+Add the GitOps source diff, promoted image-tag manifest, successful manifest-triggered Jenkins reconciliation, and ECS service-health evidence before claiming the new GitOps workflow is live.
 
 Capture the public CloudFront application and API response if required. Redact account identifiers, passwords, tokens, cookies, and unrelated personal details from any new screenshots before publishing.
 

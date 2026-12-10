@@ -6,7 +6,8 @@ resource "aws_ecs_service" "frontend" {
   launch_type     = "FARGATE"
 
   lifecycle {
-    ignore_changes = [desired_count]
+    # ECS releases are promoted from deploy/ecs-images.json by the GitOps job.
+    ignore_changes = [desired_count, task_definition]
   }
 
   deployment_minimum_healthy_percent = 50
@@ -40,7 +41,8 @@ resource "aws_ecs_service" "backend" {
   launch_type     = "FARGATE"
 
   lifecycle {
-    ignore_changes = [desired_count]
+    # ECS releases are promoted from deploy/ecs-images.json by the GitOps job.
+    ignore_changes = [desired_count, task_definition]
   }
 
   deployment_minimum_healthy_percent = 50

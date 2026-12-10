@@ -12,6 +12,8 @@ data "aws_ssm_parameter" "amazon_linux_2023" {
   name = "/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64"
 }
 
+data "aws_caller_identity" "current" {}
+
 resource "aws_security_group" "jenkins" {
   name        = "devops-challenge-jenkins"
   description = "Allow Jenkins web access from the administrator IP"
@@ -83,6 +85,7 @@ resource "aws_iam_role_policy" "jenkins_deploy" {
           "ecr:BatchCheckLayerAvailability",
           "ecr:BatchGetImage",
           "ecr:CompleteLayerUpload",
+          "ecr:DescribeImages",
           "ecr:InitiateLayerUpload",
           "ecr:PutImage",
           "ecr:UploadLayerPart"
@@ -103,6 +106,29 @@ resource "aws_iam_role_policy" "jenkins_deploy" {
           aws_ecs_service.frontend.arn,
           aws_ecs_service.backend.arn
         ]
+      },
+      {
+        Sid      = "InspectTaskDefinitions"
+        Effect = "Allow"
+        Action = ["ecs:DescribeTaskDefinition"]
+        Resource = "*"
+      },
+      {
+        Sid      = "RegisterChallengeTaskDefinitions"
+        Effect   = "Allow"
+        Action   = ["ecs:RegisterTaskDefinition"]
+        Resource = "arn:aws:ecs:us-east-1:${data.aws_caller_identity.current.account_id}:task-definition/devops-challenge-*"
+      },
+      {
+        Sid      = "PassExecutionRoleToECS"
+        Effect   = "Allow"
+        Action   = ["iam:PassRole"]
+        Resource = [aws_iam_role.ecs_task_execution.arn]
+        Condition = {
+          StringEquals = {
+            "iam:PassedToService" = "ecs-tasks.amazonaws.com"
+          }
+        }
       },
       {
         Sid      = "InspectChallengeCluster"

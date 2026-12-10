@@ -10,6 +10,7 @@ Save genuine, readable screenshots in this directory. These checks reflect resul
 - [x] Prometheus data source connected successfully in Grafana.
 - [x] Grafana showed ECS CPU and memory utilization for both `devops-challenge-frontend` and `devops-challenge-backend`.
 - [x] Grafana dashboard JSON exported and committed under `monitoring/grafana/ecs-cpu-memory-dashboard.json`.
+- [ ] GitOps CI published commit-tagged images, and a reviewed `deploy/ecs-images.json` change triggered a successful ECS reconciliation.
 
 ## Screenshots to include
 
@@ -18,6 +19,7 @@ Save genuine, readable screenshots in this directory. These checks reflect resul
 - [ ] `cloudfront-application.png` — frontend at the HTTPS CloudFront URL, with successful API response if possible.
 - [ ] `terraform-apply-summary.png` — final Terraform apply result, if available.
 - [ ] `monitoring-metrics.png` — Prometheus target or YACE metric output, if available.
+- [ ] `gitops-release.png` — Jenkins reconciliation build and corresponding desired-state Git commit; redact private values.
 
 The Grafana image-renderer plugin is not installed on the Jenkins host. Capture the dashboard using macOS screenshot controls instead of Grafana's server-side image export. See `docs/troubleshooting.md` for details.
 

@@ -5,8 +5,8 @@ This guide describes the deployed DevOps challenge workflow. Review the live AWS
 ## Current implementation
 
 - Terraform in `infra/terraform/` defines the VPC, public/private subnet tiers, ALB, ECR, ECS/Fargate services, RDS PostgreSQL, CloudFront, ECS CPU scaling, and the Jenkins EC2 host.
-- Jenkins polls the GitHub `main` branch every five minutes. Its pipeline checks out the repo, builds and pushes frontend/backend images, forces new ECS deployments, and waits for service stability.
-- Jenkins uses its EC2 instance profile for AWS operations. Its instance role grants ECR image push, ECS service update/describe, CloudWatch metrics read, and Systems Manager access.
+- Jenkins polls the GitHub `main` branch every five minutes. `Jenkinsfile.build` builds and pushes frontend/backend images tagged with the full Git commit SHA. `Jenkinsfile` deploys only when the committed desired-state manifest `deploy/ecs-images.json` changes.
+- Jenkins uses its EC2 instance profile for AWS operations. Its instance role grants ECR image push, ECS task-definition registration and service updates, CloudWatch metrics read, and Systems Manager access.
 - Monitoring runs on the Jenkins host using Docker Compose: YACE reads AWS/ECS metrics, Prometheus scrapes YACE and retains seven days of data, and Grafana serves the dashboard.
 - The current frontend endpoint is CloudFront: `https://d1nb0trgstfax0.cloudfront.net`. Jenkins is currently `http://100.52.182.142:8080` and Grafana `http://100.52.182.142:3000`; verify the Jenkins EC2 public IP before sharing because it can change after a stop/start.
 
@@ -31,13 +31,13 @@ Review resource changes and costs before applying. The configuration includes NA
 terraform apply
 ```
 
-For a first deployment, verify ECR images are available, then use the Jenkins job to build/push images and deploy the ECS services. Verify ECS task health, ALB target health, CloudFront response, and frontend API calls after the build completes.
+For a first deployment, provision infrastructure, configure both Jenkins jobs, run the baseline image build, and promote a commit SHA in `deploy/ecs-images.json`. The deploy job then registers task definitions and updates ECS. Verify ECS task health, ALB target health, CloudFront response, and frontend API calls after reconciliation. See [`gitops.md`](gitops.md) for the exact sequence.
 
 ## Configure Jenkins
 
-Connect to the EC2 instance through Session Manager. Complete Jenkins first-run setup and create an administrator account. Add a GitHub read-only token in Jenkins Credentials (never in source). Configure the `devops-ecs-deploy` Pipeline job from SCM using this GitHub repository, branch `main`, and script path `Jenkinsfile`. The Jenkinsfile polls every five minutes; use **Build Now** for an immediate run.
+Connect to the EC2 instance through Session Manager. Complete Jenkins first-run setup and create an administrator account. Add a GitHub read-only token in Jenkins Credentials (never in source). Configure `devops-ecs-build` from SCM with script path `Jenkinsfile.build` and `devops-ecs-deploy` with script path `Jenkinsfile`; both use this repository, branch `main`, and SCM polling. Follow [`gitops.md`](gitops.md) to promote a built image by committing a manifest change.
 
-The pipeline uses these fixed AWS names from `Jenkinsfile`:
+Both pipelines use these fixed AWS names from their Jenkinsfiles:
 
 - Region: `us-east-1`
 - ECS cluster: `devops-challenge-cluster`
@@ -58,7 +58,7 @@ Grafana is at port 3000. Add the Prometheus data source `http://prometheus:9090`
 
 ## Verify and document
 
-- Jenkins build: all stages completed successfully, including ECS stability wait.
+- Jenkins build: the CI build completed and the GitOps deployment completed its ECS stability wait for the promoted manifest revision.
 - ECS: both services have healthy running tasks.
 - Frontend: CloudFront HTTPS URL loads and backend API call succeeds.
 - Monitoring: Prometheus data source test succeeds; both ECS services have CPU and memory series in Grafana.

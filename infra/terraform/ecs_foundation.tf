@@ -1,6 +1,6 @@
 resource "aws_ecr_repository" "frontend" {
   name                 = "devops-challenge-frontend"
-  image_tag_mutability = "MUTABLE"
+  image_tag_mutability = "IMMUTABLE"
 
   tags = {
     Name = "devops-challenge-frontend"
@@ -9,7 +9,7 @@ resource "aws_ecr_repository" "frontend" {
 
 resource "aws_ecr_repository" "backend" {
   name                 = "devops-challenge-backend"
-  image_tag_mutability = "MUTABLE"
+  image_tag_mutability = "IMMUTABLE"
 
   tags = {
     Name = "devops-challenge-backend"
