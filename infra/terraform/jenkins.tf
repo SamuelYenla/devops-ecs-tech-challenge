@@ -109,8 +109,8 @@ resource "aws_iam_role_policy" "jenkins_deploy" {
       },
       {
         Sid      = "InspectTaskDefinitions"
-        Effect = "Allow"
-        Action = ["ecs:DescribeTaskDefinition"]
+        Effect   = "Allow"
+        Action   = ["ecs:DescribeTaskDefinition"]
         Resource = "*"
       },
       {
@@ -141,7 +141,7 @@ resource "aws_iam_role_policy" "jenkins_deploy" {
 }
 
 resource "aws_instance" "jenkins" {
-  ami                         = data.aws_ssm_parameter.amazon_linux_2023.value
+  ami                         = "ami-03131b864b200af53"
   instance_type               = "t3.medium"
   subnet_id                   = aws_subnet.public_a.id
   vpc_security_group_ids      = [aws_security_group.jenkins.id]
