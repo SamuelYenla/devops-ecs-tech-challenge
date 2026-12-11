@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "images": {
-    "frontend": "latest",
-    "backend": "latest"
+    "frontend": "git-eb3e39a5edb700c7dffd6aed388d3011af0ec5e3",
+    "backend": "git-eb3e39a5edb700c7dffd6aed388d3011af0ec5e3"
   }
 }
