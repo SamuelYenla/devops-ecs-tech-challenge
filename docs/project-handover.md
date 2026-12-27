@@ -11,8 +11,6 @@ Repository: `https://github.com/SamuelYenla/devops-ecs-tech-challenge`
 The currently recorded endpoints are:
 
 - Frontend: `https://d1nb0trgstfax0.cloudfront.net`
-- Jenkins: `http://100.52.182.142:8080`
-- Grafana: `http://100.52.182.142:3000`
 
 The Jenkins EC2 public IP can change after stop/start. Check EC2 for its current address before using or submitting the Jenkins and Grafana URLs. These two ports are restricted by security group to the administrator IPv4 `/32` CIDR. Credentials must be exchanged through an approved private channel; they do not belong in this repository.
 
@@ -73,6 +71,7 @@ From the repository root, build the backend and frontend images:
 docker build -t challenge-backend:local ./backend
 docker build \
   --build-arg REACT_APP_API_URL=http://localhost:8080/ \
+
   -t challenge-frontend:local \
   ./frontend
 ```
