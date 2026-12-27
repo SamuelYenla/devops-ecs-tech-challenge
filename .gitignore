@@ -8,3 +8,19 @@ node_modules/
 *.tfvars.json
 crash.log
 crash.*.log
+
+# Local secrets and keys
+.env
+*.pem
+*.key
+
+
+
+
+
+
+
+
+
+
+
