@@ -8,7 +8,7 @@ This guide describes the deployed DevOps challenge workflow. Review the live AWS
 - Jenkins polls the GitHub `main` branch every five minutes. `Jenkinsfile.build` builds and pushes frontend/backend images tagged with the full Git commit SHA. `Jenkinsfile` deploys only when the committed desired-state manifest `deploy/ecs-images.json` changes.
 - Jenkins uses its EC2 instance profile for AWS operations. Its instance role grants ECR image push, ECS task-definition registration and service updates, CloudWatch metrics read, and Systems Manager access.
 - Monitoring runs on the Jenkins host using Docker Compose: YACE reads AWS/ECS metrics, Prometheus scrapes YACE and retains seven days of data, and Grafana serves the dashboard.
-- The current frontend endpoint is CloudFront: `https://d1nb0trgstfax0.cloudfront.net`. Jenkins is currently `http://100.52.182.142:8080` and Grafana `http://100.52.182.142:3000`; verify the Jenkins EC2 public IP before sharing because it can change after a stop/start.
+
 
 ## Requirements and sensitive data
 
@@ -55,6 +55,7 @@ sudo -u jenkins docker compose \
 Check `ps` and YACE logs. If only a bind-mounted configuration file changed and the service did not restart, recreate the affected service with `up -d --force-recreate yace`.
 
 Grafana is at port 3000. Add the Prometheus data source `http://prometheus:9090`, then import the committed dashboard JSON if needed. Preserve the Grafana Docker volume for continuity; keep an exported dashboard JSON in Git as the reproducible source.
+- The frontend was served via CloudFront (`https://d1nb0trgstfax0.cloudfront.net`). Jenkins and Grafana ran in the learning environment and have been torn down, so no live endpoints are published here; when redeploying, use the new Jenkins EC2 address and keep ports 8080/3000 restricted to the administrator CIDR.
 
 ## Verify and document
 
